@@ -23,7 +23,7 @@ export default function Header() {
           </div>
 
           <a
-            href="https://github.com"
+            href="https://github.com/LucasBuchC"
             target="_blank"
             rel="noopener noreferrer"
             className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
