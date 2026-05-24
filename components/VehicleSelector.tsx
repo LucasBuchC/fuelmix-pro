@@ -46,19 +46,23 @@ export default function VehicleSelector({
   }, {} as Record<string, Vehicle[]>);
 
   const handleAddVehicle = () => {
+    const tankCapacity = Number(newVehicle.tankCapacity.replace(',', '.'));
+
     if (
       !newVehicle.name ||
       !newVehicle.brand ||
-      !newVehicle.tankCapacity
+      !newVehicle.tankCapacity ||
+      !Number.isFinite(tankCapacity) ||
+      tankCapacity <= 0
     ) {
-      alert('Preencha todos os campos!');
+      alert('Preencha todos os campos com valores válidos!');
       return;
     }
 
     const vehicle = saveCustomVehicle({
-      name: newVehicle.name,
-      brand: newVehicle.brand,
-      tankCapacity: Number(newVehicle.tankCapacity),
+      name: newVehicle.name.trim(),
+      brand: newVehicle.brand.trim(),
+      tankCapacity,
       customAdded: true,
     });
 
@@ -71,9 +75,10 @@ export default function VehicleSelector({
   const handleDeleteVehicle = (vehicleId: string) => {
     if (confirm('Deseja remover este veículo?')) {
       deleteCustomVehicle(vehicleId);
-      setVehicles(loadVehicles());
+      const updatedVehicles = loadVehicles();
+      setVehicles(updatedVehicles);
       if (selected?.id === vehicleId) {
-        onChange(vehicles[0]);
+        onChange(updatedVehicles[0]);
       }
     }
   };
@@ -129,6 +134,8 @@ export default function VehicleSelector({
           />
           <input
             type="number"
+            min="1"
+            step="0.1"
             placeholder="Capacidade do tanque (litros)"
             value={newVehicle.tankCapacity}
             onChange={(e) =>
@@ -188,6 +195,7 @@ export default function VehicleSelector({
                   {vehicle.customAdded && (
                     <button
                       onClick={() => handleDeleteVehicle(vehicle.id)}
+                      aria-label={`Remover ${vehicle.name}`}
                       className="absolute top-2 right-2 p-1 bg-red-100 hover:bg-red-200 dark:bg-red-900/30 dark:hover:bg-red-900/50 rounded opacity-0 group-hover:opacity-100 transition-opacity"
                     >
                       <Trash2 className="w-4 h-4 text-red-600 dark:text-red-400" />
@@ -198,6 +206,12 @@ export default function VehicleSelector({
             </div>
           </div>
         ))}
+
+        {Object.keys(groupedVehicles).length === 0 && (
+          <div className="p-4 text-center text-sm text-gray-600 dark:text-gray-400 border border-dashed border-gray-300 dark:border-gray-700 rounded-lg">
+            Nenhum veículo encontrado.
+          </div>
+        )}
       </div>
     </div>
   );

@@ -6,7 +6,7 @@ const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
   title: 'FuelMix Pro | Buch Sistemas',
-  description: 'Calculadora profissional de mistura de combustível E85 para preparação automotiva',
+  description: 'Cockpit de mistura de combustível para carros preparados, track day e projetos turbo',
   keywords: ['E85', 'etanol', 'gasolina', 'preparação', 'mistura combustível', 'performance'],
   authors: [{ name: 'Buch Sistemas' }],
   openGraph: {
@@ -24,7 +24,7 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" className="scroll-smooth">
       <body className={inter.className}>
-        <div className="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50 to-gray-100 dark:from-gray-900 dark:via-blue-950 dark:to-gray-900">
+        <div className="min-h-screen">
           {children}
         </div>
       </body>

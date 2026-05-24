@@ -39,7 +39,7 @@ export default function FuelMixSelector({
                 ${
                   isSelected
                     ? 'ring-2 ring-blue-500 scale-105'
-                    : 'hover:scale-102'
+                    : 'hover:scale-[1.02]'
                 }
               `}
             >

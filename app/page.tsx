@@ -1,14 +1,29 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Calculator } from 'lucide-react';
+import { useMemo, useState, useEffect } from 'react';
+import { Calculator, Fuel, Gauge, Sparkles, Wrench } from 'lucide-react';
 import Header from '@/components/Header';
 import VehicleSelector from '@/components/VehicleSelector';
 import GasolineTypeSelector from '@/components/GasolineTypeSelector';
 import FuelMixSelector from '@/components/FuelMixSelector';
 import InputSection from '@/components/InputSection';
 import ResultDisplay from '@/components/ResultDisplay';
-import { Vehicle, GasolineType, InputMode, CalculationResult } from '@/lib/types';
+import BuildProfileSelector from '@/components/BuildProfileSelector';
+import MixInsightPanel from '@/components/MixInsightPanel';
+import MixComparison from '@/components/MixComparison';
+import FuelSystemEstimator from '@/components/FuelSystemEstimator';
+import MixHistory from '@/components/MixHistory';
+import ProjectGarage from '@/components/ProjectGarage';
+import {
+  Vehicle,
+  GasolineType,
+  InputMode,
+  CalculationResult,
+  CurrentFuelState,
+  BuildProfileId,
+  MixHistoryEntry,
+} from '@/lib/types';
+import { BUILD_PROFILES, GASOLINE_TYPES } from '@/lib/constants';
 import {
   calculateFuelMix,
   calculateFromMoney,
@@ -19,14 +34,33 @@ import {
   loadVehicles,
   loadLastVehicle,
   saveLastVehicle,
+  loadLastBuildProfile,
+  saveLastBuildProfile,
   loadLastGasolineType,
   saveLastGasolineType,
   loadFuelPrices,
   saveFuelPrices,
+  loadMixHistory,
+  saveMixHistoryEntry,
+  clearMixHistory,
 } from '@/lib/vehicleStorage';
+
+function parseFuelNumber(value: string): number {
+  return Number(value.replace(',', '.'));
+}
+
+function isGasolineType(value: string | null): value is GasolineType {
+  return value === 'common' || value === 'premium';
+}
+
+function isBuildProfileId(value: string | null): value is BuildProfileId {
+  return BUILD_PROFILES.some((profile) => profile.id === value);
+}
 
 export default function Home() {
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
+  const [selectedBuildProfile, setSelectedBuildProfile] =
+    useState<BuildProfileId>('street');
   const [gasolineType, setGasolineType] = useState<GasolineType>('common');
   const [targetMix, setTargetMix] = useState(63);
   const [inputMode, setInputMode] = useState<InputMode>('liters');
@@ -34,24 +68,34 @@ export default function Home() {
   const [moneyInput, setMoneyInput] = useState('');
   const [ethanolPrice, setEthanolPrice] = useState('');
   const [gasolinePrice, setGasolinePrice] = useState('');
+  const [currentFuelEnabled, setCurrentFuelEnabled] = useState(false);
+  const [currentFuelLiters, setCurrentFuelLiters] = useState('');
+  const [currentFuelMix, setCurrentFuelMix] = useState('30');
   const [result, setResult] = useState<CalculationResult | null>(null);
+  const [mixHistory, setMixHistory] = useState<MixHistoryEntry[]>([]);
 
   // Load saved data on mount
   useEffect(() => {
     const vehicles = loadVehicles();
     const lastVehicleId = loadLastVehicle();
+    const lastBuildProfile = loadLastBuildProfile();
     const lastGasType = loadLastGasolineType();
     const savedPrices = loadFuelPrices();
+    setMixHistory(loadMixHistory());
 
     if (lastVehicleId) {
       const vehicle = vehicles.find((v) => v.id === lastVehicleId);
-      if (vehicle) setSelectedVehicle(vehicle);
+      setSelectedVehicle(vehicle ?? vehicles[0] ?? null);
     } else if (vehicles.length > 0) {
       setSelectedVehicle(vehicles[0]);
     }
 
-    if (lastGasType) {
-      setGasolineType(lastGasType as GasolineType);
+    if (isGasolineType(lastGasType)) {
+      setGasolineType(lastGasType);
+    }
+
+    if (isBuildProfileId(lastBuildProfile)) {
+      setSelectedBuildProfile(lastBuildProfile);
     }
 
     if (savedPrices) {
@@ -68,9 +112,100 @@ export default function Home() {
 
   const handleGasolineTypeChange = (type: GasolineType) => {
     setGasolineType(type);
+    setTargetMix((currentTarget) =>
+      Math.max(currentTarget, GASOLINE_TYPES[type].ethanolContent)
+    );
     saveLastGasolineType(type);
     setResult(null);
   };
+
+  const handleBuildProfileChange = (profileId: BuildProfileId) => {
+    setSelectedBuildProfile(profileId);
+    saveLastBuildProfile(profileId);
+  };
+
+  const handleRecommendedMix = (mix: number) => {
+    setTargetMix(Math.max(mix, GASOLINE_TYPES[gasolineType].ethanolContent));
+    setResult(null);
+  };
+
+  const handleClearHistory = () => {
+    clearMixHistory();
+    setMixHistory([]);
+  };
+
+  const parseCurrentFuel = (): CurrentFuelState | undefined | null => {
+    if (!currentFuelEnabled) return undefined;
+
+    const liters = parseFuelNumber(currentFuelLiters);
+    const ethanolPercentage = parseFuelNumber(currentFuelMix);
+
+    if (!Number.isFinite(liters) || liters < 0) {
+      alert('Insira uma quantidade válida para o combustível atual!');
+      return null;
+    }
+
+    if (
+      !Number.isFinite(ethanolPercentage) ||
+      ethanolPercentage < 0 ||
+      ethanolPercentage > 100
+    ) {
+      alert('Insira uma mistura atual entre E0 e E100!');
+      return null;
+    }
+
+    if (selectedVehicle && liters >= selectedVehicle.tankCapacity) {
+      alert('O combustível atual deve ser menor que a capacidade do tanque!');
+      return null;
+    }
+
+    return { liters, ethanolPercentage };
+  };
+
+  const currentFuelPreview = useMemo<CurrentFuelState | undefined>(() => {
+    if (!currentFuelEnabled) return undefined;
+
+    const liters = parseFuelNumber(currentFuelLiters);
+    const ethanolPercentage = parseFuelNumber(currentFuelMix);
+
+    if (
+      !Number.isFinite(liters) ||
+      !Number.isFinite(ethanolPercentage) ||
+      liters < 0 ||
+      ethanolPercentage < 0 ||
+      ethanolPercentage > 100 ||
+      (selectedVehicle && liters >= selectedVehicle.tankCapacity)
+    ) {
+      return undefined;
+    }
+
+    return { liters, ethanolPercentage };
+  }, [currentFuelEnabled, currentFuelLiters, currentFuelMix, selectedVehicle]);
+
+  const comparisonLiters = useMemo(() => {
+    const parsedLiters = parseFuelNumber(litersInput);
+    if (inputMode === 'liters' && Number.isFinite(parsedLiters) && parsedLiters > 0) {
+      return parsedLiters;
+    }
+
+    if (!selectedVehicle) return null;
+    const availableCapacity = selectedVehicle.tankCapacity - (currentFuelPreview?.liters ?? 0);
+    return Math.min(40, Math.max(availableCapacity, 0));
+  }, [currentFuelPreview, inputMode, litersInput, selectedVehicle]);
+
+  const parsedEthanolPrice = useMemo(() => {
+    const price = parseFuelNumber(ethanolPrice);
+    return Number.isFinite(price) && price > 0 ? price : null;
+  }, [ethanolPrice]);
+
+  const parsedGasolinePrice = useMemo(() => {
+    const price = parseFuelNumber(gasolinePrice);
+    return Number.isFinite(price) && price > 0 ? price : null;
+  }, [gasolinePrice]);
+
+  const selectedBuildProfileName =
+    BUILD_PROFILES.find((profile) => profile.id === selectedBuildProfile)?.name ??
+    'Projeto';
 
   const handleCalculate = () => {
     if (!selectedVehicle) {
@@ -87,12 +222,20 @@ export default function Home() {
       return;
     }
 
+    const currentFuel = parseCurrentFuel();
+    if (currentFuel === null) return;
+
     let calculatedResult: CalculationResult | null = null;
 
     if (inputMode === 'liters') {
-      const liters = parseFloat(litersInput);
-      if (isNaN(liters) || liters <= 0) {
+      const liters = parseFuelNumber(litersInput);
+      if (!Number.isFinite(liters) || liters <= 0) {
         alert('Insira uma quantidade válida de litros!');
+        return;
+      }
+
+      if ((currentFuel?.liters ?? 0) + liters > selectedVehicle.tankCapacity) {
+        alert('A soma do tanque atual com o abastecimento ultrapassa a capacidade do veículo!');
         return;
       }
 
@@ -100,7 +243,8 @@ export default function Home() {
         targetMix,
         liters,
         selectedVehicle.tankCapacity,
-        gasolineType
+        gasolineType,
+        currentFuel
       );
 
       // Add costs if prices are provided
@@ -109,28 +253,32 @@ export default function Home() {
         ethanolPrice &&
         gasolinePrice
       ) {
-        const ethPrice = parseFloat(ethanolPrice);
-        const gasPrice = parseFloat(gasolinePrice);
-        if (!isNaN(ethPrice) && !isNaN(gasPrice)) {
+        const ethPrice = parseFuelNumber(ethanolPrice);
+        const gasPrice = parseFuelNumber(gasolinePrice);
+        if (Number.isFinite(ethPrice) && Number.isFinite(gasPrice) && ethPrice > 0 && gasPrice > 0) {
           calculatedResult = addCostsToResult(calculatedResult, {
             ethanolPrice: ethPrice,
             gasolinePrice: gasPrice,
             gasolineType,
           });
+          saveFuelPrices(ethPrice, gasPrice);
+        } else {
+          alert('Insira preços válidos ou deixe os dois campos de preço vazios!');
+          return;
         }
       }
     } else {
-      const money = parseFloat(moneyInput);
-      const ethPrice = parseFloat(ethanolPrice);
-      const gasPrice = parseFloat(gasolinePrice);
+      const money = parseFuelNumber(moneyInput);
+      const ethPrice = parseFuelNumber(ethanolPrice);
+      const gasPrice = parseFuelNumber(gasolinePrice);
 
-      if (isNaN(money) || money <= 0) {
+      if (!Number.isFinite(money) || money <= 0) {
         alert('Insira um valor válido!');
         return;
       }
 
-      if (isNaN(ethPrice) || isNaN(gasPrice)) {
-        alert('Insira os preços dos combustíveis!');
+      if (!Number.isFinite(ethPrice) || !Number.isFinite(gasPrice) || ethPrice <= 0 || gasPrice <= 0) {
+        alert('Insira preços válidos dos combustíveis!');
         return;
       }
 
@@ -138,7 +286,8 @@ export default function Home() {
         targetMix,
         money,
         { ethanolPrice: ethPrice, gasolinePrice: gasPrice, gasolineType },
-        selectedVehicle.tankCapacity
+        selectedVehicle.tankCapacity,
+        currentFuel
       );
 
       // Save prices
@@ -147,8 +296,27 @@ export default function Home() {
 
     if (calculatedResult) {
       setResult(calculatedResult);
+      const profileName =
+        BUILD_PROFILES.find((profile) => profile.id === selectedBuildProfile)?.name ??
+        'Projeto';
+      setMixHistory(
+        saveMixHistoryEntry({
+          id: `${Date.now()}`,
+          createdAt: new Date().toISOString(),
+          vehicleName: `${selectedVehicle.brand} ${selectedVehicle.name}`,
+          buildProfileName: profileName,
+          targetMix,
+          actualMix: calculatedResult.actualMix,
+          totalLiters: calculatedResult.totalLiters,
+          finalTankLiters: calculatedResult.finalTankLiters,
+          ethanolLiters: calculatedResult.ethanolLiters,
+          gasolineLiters: calculatedResult.gasolineLiters,
+          totalCost: calculatedResult.totalCost,
+          gasolineType,
+        })
+      );
     } else {
-      alert('Não foi possível calcular. Verifique os valores inseridos.');
+      alert('Não foi possível atingir essa mistura com os valores informados.');
     }
   };
 
@@ -156,39 +324,79 @@ export default function Home() {
     <>
       <Header />
 
-      <main className="container mx-auto px-4 py-8 max-w-5xl">
-        {/* Hero Section */}
-        <div className="text-center mb-8">
-          <h2 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white mb-3">
-            FuelMix Pro
-          </h2>
-          <p className="text-gray-600 dark:text-gray-400 max-w-2xl mx-auto">
-            Calcule a proporção perfeita de etanol e gasolina para seu veículo
-            preparado. Simples, rápido e preciso.
-          </p>
+      <main className="container mx-auto px-4 py-8 max-w-7xl">
+        <div className="mb-8 grid gap-4 lg:grid-cols-[1fr_380px] lg:items-end">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-orange-400/30 bg-orange-500/10 px-3 py-1 text-xs font-bold uppercase tracking-wide text-orange-700 dark:text-orange-300">
+              <Sparkles className="w-3.5 h-3.5" />
+              Cockpit de mistura para projetos preparados
+            </div>
+            <h2 className="mt-4 text-4xl md:text-6xl font-black tracking-tight text-zinc-950 dark:text-white">
+              FuelMix <span className="text-orange-500">Pro</span>
+            </h2>
+            <p className="mt-3 max-w-2xl text-zinc-600 dark:text-zinc-400">
+              Planeje E blends, tanque real, custo, demanda de combustível e dimensionamento de bicos/bomba para carro de rua forte, turbo, track day ou arrancada.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-lg border border-zinc-200 bg-white/80 p-4 dark:border-zinc-800 dark:bg-zinc-950/70">
+              <Gauge className="w-4 h-4 text-orange-500" />
+              <div className="mt-2 text-2xl font-black text-zinc-950 dark:text-white">
+                E{targetMix}
+              </div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">alvo</div>
+            </div>
+            <div className="rounded-lg border border-zinc-200 bg-white/80 p-4 dark:border-zinc-800 dark:bg-zinc-950/70">
+              <Wrench className="w-4 h-4 text-cyan-500" />
+              <div className="mt-2 truncate text-lg font-black text-zinc-950 dark:text-white">
+                {selectedBuildProfileName}
+              </div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">perfil</div>
+            </div>
+            <div className="rounded-lg border border-zinc-200 bg-white/80 p-4 dark:border-zinc-800 dark:bg-zinc-950/70">
+              <Fuel className="w-4 h-4 text-emerald-500" />
+              <div className="mt-2 truncate text-lg font-black text-zinc-950 dark:text-white">
+                {selectedVehicle?.tankCapacity ?? '--'}L
+              </div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">tanque</div>
+            </div>
+          </div>
         </div>
 
-        <div className="grid lg:grid-cols-2 gap-6">
-          {/* Left Column - Configuration */}
+        <section className="tuner-panel mb-6">
+          <ProjectGarage
+            selectedVehicle={selectedVehicle}
+            buildProfileName={selectedBuildProfileName}
+          />
+        </section>
+
+        <div className="grid gap-6 xl:grid-cols-[1fr_1fr_420px]">
           <div className="space-y-6">
-            {/* Vehicle Selection */}
-            <div className="glass-effect rounded-xl p-6 card-shadow">
+            <div className="tuner-panel">
               <VehicleSelector
                 selected={selectedVehicle}
                 onChange={handleVehicleChange}
               />
             </div>
 
-            {/* Gasoline Type */}
-            <div className="glass-effect rounded-xl p-6 card-shadow">
+            <div className="tuner-panel">
+              <BuildProfileSelector
+                selected={selectedBuildProfile}
+                targetMix={targetMix}
+                onChange={handleBuildProfileChange}
+                onApplyRecommended={handleRecommendedMix}
+              />
+            </div>
+
+            <div className="tuner-panel">
               <GasolineTypeSelector
                 selected={gasolineType}
                 onChange={handleGasolineTypeChange}
               />
             </div>
 
-            {/* Fuel Mix */}
-            <div className="glass-effect rounded-xl p-6 card-shadow">
+            <div className="tuner-panel">
               <FuelMixSelector
                 selected={targetMix}
                 onChange={setTargetMix}
@@ -196,10 +404,8 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Right Column - Input & Result */}
           <div className="space-y-6">
-            {/* Input Section */}
-            <div className="glass-effect rounded-xl p-6 card-shadow">
+            <div className="tuner-panel">
               <InputSection
                 mode={inputMode}
                 onModeChange={setInputMode}
@@ -211,28 +417,64 @@ export default function Home() {
                 onEthanolPriceChange={setEthanolPrice}
                 gasolinePrice={gasolinePrice}
                 onGasolinePriceChange={setGasolinePrice}
+                currentFuelEnabled={currentFuelEnabled}
+                onCurrentFuelEnabledChange={setCurrentFuelEnabled}
+                currentFuelLiters={currentFuelLiters}
+                onCurrentFuelLitersChange={setCurrentFuelLiters}
+                currentFuelMix={currentFuelMix}
+                onCurrentFuelMixChange={setCurrentFuelMix}
               />
 
               {/* Calculate Button */}
               <button
                 onClick={handleCalculate}
-                className="w-full mt-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white px-6 py-4 rounded-lg font-semibold transition-all shadow-lg hover:shadow-xl flex items-center justify-center gap-2"
+                className="w-full mt-4 bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-400 hover:to-red-500 text-white px-6 py-4 rounded-lg font-black uppercase tracking-wide transition-all shadow-lg shadow-orange-500/20 hover:shadow-xl flex items-center justify-center gap-2"
               >
                 <Calculator className="w-5 h-5" />
-                Calcular Mistura
+                Calcular Setup
               </button>
             </div>
 
-            {/* Result Display */}
             {result && (
-              <div className="glass-effect rounded-xl p-6 card-shadow">
+              <div className="tuner-panel">
                 <ResultDisplay result={result} />
               </div>
             )}
           </div>
+
+          <div className="space-y-6 xl:sticky xl:top-24 xl:self-start">
+            <div className="tuner-panel">
+              <MixInsightPanel
+                selectedVehicle={selectedVehicle}
+                profileId={selectedBuildProfile}
+                gasolineType={gasolineType}
+                targetMix={targetMix}
+              />
+            </div>
+
+            <div className="tuner-panel">
+              <FuelSystemEstimator targetMix={targetMix} />
+            </div>
+
+            <div className="tuner-panel">
+              <MixComparison
+                selectedVehicle={selectedVehicle}
+                gasolineType={gasolineType}
+                selectedMix={targetMix}
+                referenceLiters={comparisonLiters}
+                currentFuel={currentFuelPreview}
+                ethanolPrice={parsedEthanolPrice}
+                gasolinePrice={parsedGasolinePrice}
+                onSelectMix={setTargetMix}
+              />
+            </div>
+
+            <div className="tuner-panel">
+              <MixHistory entries={mixHistory} onClear={handleClearHistory} />
+            </div>
+          </div>
         </div>
 
-        {/* Footer */}
         <footer className="mt-12 text-center text-sm text-gray-600 dark:text-gray-400">
           <p>
             Desenvolvido por{' '}

@@ -1,9 +1,38 @@
 'use client';
 
-import { Fuel, Github } from 'lucide-react';
-import { APP_NAME, COMPANY_NAME } from '@/lib/constants';
+import { useEffect, useState } from 'react';
+import { Fuel, Github, Moon, Sun } from 'lucide-react';
+import { APP_NAME, COMPANY_NAME, STORAGE_KEYS } from '@/lib/constants';
+
+type ThemeMode = 'light' | 'dark';
+
+function applyTheme(theme: ThemeMode) {
+  document.documentElement.classList.toggle('dark', theme === 'dark');
+}
 
 export default function Header() {
+  const [theme, setTheme] = useState<ThemeMode>('light');
+
+  useEffect(() => {
+    const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME);
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const initialTheme = savedTheme === 'dark' || savedTheme === 'light'
+      ? savedTheme
+      : prefersDark
+        ? 'dark'
+        : 'light';
+
+    setTheme(initialTheme);
+    applyTheme(initialTheme);
+  }, []);
+
+  const toggleTheme = () => {
+    const nextTheme = theme === 'dark' ? 'light' : 'dark';
+    setTheme(nextTheme);
+    localStorage.setItem(STORAGE_KEYS.THEME, nextTheme);
+    applyTheme(nextTheme);
+  };
+
   return (
     <header className="glass-effect border-b sticky top-0 z-50">
       <div className="container mx-auto px-4 py-4">
@@ -22,15 +51,30 @@ export default function Header() {
             </div>
           </div>
 
-          <a
-            href="https://github.com/LucasBuchC"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
-            aria-label="GitHub"
-          >
-            <Github className="w-5 h-5 text-gray-700 dark:text-gray-300" />
-          </a>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+              aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-5 h-5 text-gray-700 dark:text-gray-300" />
+              ) : (
+                <Moon className="w-5 h-5 text-gray-700 dark:text-gray-300" />
+              )}
+            </button>
+
+            <a
+              href="https://github.com/LucasBuchC"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+              aria-label="GitHub"
+            >
+              <Github className="w-5 h-5 text-gray-700 dark:text-gray-300" />
+            </a>
+          </div>
         </div>
       </div>
     </header>

@@ -1,4 +1,10 @@
-import { FuelMix, GasolineInfo, GasolineType, Vehicle } from './types';
+import {
+  BuildProfile,
+  FuelMix,
+  GasolineInfo,
+  GasolineType,
+  Vehicle,
+} from './types';
 
 export const APP_NAME = 'FuelMix Pro';
 export const APP_VERSION = '1.0.0';
@@ -23,6 +29,49 @@ export const GASOLINE_TYPES: Record<GasolineType, GasolineInfo> = {
 };
 
 export const PURE_ETHANOL_CONTENT = 100;
+
+export const BUILD_PROFILES: BuildProfile[] = [
+  {
+    id: 'daily',
+    name: 'Daily Forte',
+    subtitle: 'Rua, autonomia e partida previsivel',
+    recommendedMix: 50,
+    minMix: 40,
+    maxMix: 63,
+    intent: 'Uso misto com margem contra detonacao sem sacrificar demais consumo.',
+    checks: ['Mapa flex revisado', 'Partida fria calibrada', 'Correcoes de longo prazo monitoradas'],
+  },
+  {
+    id: 'street',
+    name: 'Stage Turbo',
+    subtitle: 'Pressao moderada e tocada de rua',
+    recommendedMix: 63,
+    minMix: 55,
+    maxMix: 75,
+    intent: 'Boa janela para carro turbo de rua com foco em repetibilidade.',
+    checks: ['Wideband funcionando', 'Bomba com folga', 'Ponto e pressao validados no dinamometro'],
+  },
+  {
+    id: 'track',
+    name: 'Track Day',
+    subtitle: 'Temperatura, constancia e voltas longas',
+    recommendedMix: 75,
+    minMix: 70,
+    maxMix: 85,
+    intent: 'Prioriza resfriamento de carga e consistencia sob uso prolongado.',
+    checks: ['Log de IAT acompanhado', 'Sistema de arrefecimento em dia', 'Tanque planejado por sessao'],
+  },
+  {
+    id: 'drag',
+    name: 'Drag / Full Send',
+    subtitle: 'Alta potencia e margem agressiva',
+    recommendedMix: 85,
+    minMix: 80,
+    maxMix: 98,
+    intent: 'Para acertos dedicados, alto fluxo de combustivel e monitoramento constante.',
+    checks: ['Bicos dimensionados', 'Pressao de linha logada', 'Mapa dedicado para a mistura'],
+  },
+];
 
 // Misturas pré-definidas mais comuns
 export const COMMON_MIXES: FuelMix[] = [
@@ -133,7 +182,10 @@ export const DEFAULT_VEHICLES: Vehicle[] = [
 export const STORAGE_KEYS = {
   VEHICLES: 'fuelcalc_vehicles',
   LAST_VEHICLE: 'fuelcalc_last_vehicle',
+  LAST_BUILD_PROFILE: 'fuelcalc_last_build_profile',
   LAST_GASOLINE_TYPE: 'fuelcalc_last_gasoline_type',
   FUEL_PRICES: 'fuelcalc_fuel_prices',
+  MIX_HISTORY: 'fuelcalc_mix_history',
+  GARAGE_PROFILE: 'fuelcalc_garage_profile',
   THEME: 'fuelcalc_theme',
 } as const;

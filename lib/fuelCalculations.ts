@@ -1,9 +1,20 @@
 import {
   CalculationResult,
+  CurrentFuelState,
   FuelPrices,
   GasolineType,
 } from './types';
 import { GASOLINE_TYPES, PURE_ETHANOL_CONTENT } from './constants';
+
+const ROUNDING_TOLERANCE = 0.005;
+
+function roundTo(value: number, digits = 2): number {
+  return Number(value.toFixed(digits));
+}
+
+function clampNearZero(value: number): number {
+  return Math.abs(value) < ROUNDING_TOLERANCE ? 0 : value;
+}
 
 /**
  * Calcula a quantidade de etanol e gasolina necessários para atingir a mistura desejada
@@ -12,12 +23,23 @@ export function calculateFuelMix(
   targetPercentage: number,
   totalLiters: number,
   tankCapacity: number,
-  gasolineType: GasolineType = 'common'
+  gasolineType: GasolineType = 'common',
+  currentFuel?: CurrentFuelState
 ): CalculationResult | null {
   const gasolineEthanolContent = GASOLINE_TYPES[gasolineType].ethanolContent;
+  const currentFuelLiters = currentFuel?.liters ?? 0;
+  const currentMixPercentage = currentFuel?.ethanolPercentage ?? targetPercentage;
+  const finalTankLiters = currentFuelLiters + totalLiters;
 
   // Validações
-  if (totalLiters <= 0 || totalLiters > tankCapacity) {
+  if (
+    totalLiters <= 0 ||
+    tankCapacity <= 0 ||
+    currentFuelLiters < 0 ||
+    finalTankLiters > tankCapacity ||
+    currentMixPercentage < 0 ||
+    currentMixPercentage > PURE_ETHANOL_CONTENT
+  ) {
     return null;
   }
 
@@ -28,33 +50,44 @@ export function calculateFuelMix(
     return null;
   }
 
-  // Fórmula: target% = (ethanol_liters * 100 + gasoline_liters * gasoline_ethanol%) / total_liters
-  // Resolvendo: ethanol_liters = (target% - gasoline_ethanol%) * total / (100 - gasoline_ethanol%)
+  // Considera o combustível já presente no tanque e calcula apenas o que deve ser adicionado.
   const ethanolLiters =
-    ((targetPercentage - gasolineEthanolContent) * totalLiters) /
+    (targetPercentage * finalTankLiters -
+      currentMixPercentage * currentFuelLiters -
+      gasolineEthanolContent * totalLiters) /
     (PURE_ETHANOL_CONTENT - gasolineEthanolContent);
 
-  const gasolineLiters = totalLiters - ethanolLiters;
+  const gasolineLiters = clampNearZero(totalLiters - ethanolLiters);
+  const normalizedEthanolLiters = clampNearZero(ethanolLiters);
 
   // Validação de resultados
-  if (ethanolLiters < 0 || gasolineLiters < 0) {
+  if (
+    normalizedEthanolLiters < 0 ||
+    gasolineLiters < 0 ||
+    normalizedEthanolLiters > totalLiters + ROUNDING_TOLERANCE ||
+    gasolineLiters > totalLiters + ROUNDING_TOLERANCE
+  ) {
     return null;
   }
 
   // Verificação do percentual real alcançado
   const actualPercentage =
-    (ethanolLiters * PURE_ETHANOL_CONTENT +
+    (currentFuelLiters * currentMixPercentage +
+      normalizedEthanolLiters * PURE_ETHANOL_CONTENT +
       gasolineLiters * gasolineEthanolContent) /
-    totalLiters;
+    finalTankLiters;
 
   return {
-    ethanolLiters: Number(ethanolLiters.toFixed(2)),
-    gasolineLiters: Number(gasolineLiters.toFixed(2)),
-    totalLiters: Number(totalLiters.toFixed(2)),
+    ethanolLiters: roundTo(normalizedEthanolLiters),
+    gasolineLiters: roundTo(gasolineLiters),
+    totalLiters: roundTo(totalLiters),
+    currentFuelLiters: roundTo(currentFuelLiters),
+    currentMixPercentage: roundTo(currentMixPercentage, 1),
+    finalTankLiters: roundTo(finalTankLiters),
     ethanolCost: 0,
     gasolineCost: 0,
     totalCost: 0,
-    mixPercentage: Number(actualPercentage.toFixed(1)),
+    mixPercentage: roundTo(actualPercentage, 1),
     gasolineType,
     gasolineEthanolContent,
     actualMix: `E${Math.round(actualPercentage)}`,
@@ -68,18 +101,25 @@ export function calculateFromMoney(
   targetPercentage: number,
   moneyAmount: number,
   prices: FuelPrices,
-  tankCapacity: number
+  tankCapacity: number,
+  currentFuel?: CurrentFuelState
 ): CalculationResult | null {
   let bestResult: CalculationResult | null = null;
   let closestDifference = Infinity;
+  const availableCapacity = tankCapacity - (currentFuel?.liters ?? 0);
+
+  if (moneyAmount <= 0 || availableCapacity <= 0) {
+    return null;
+  }
 
   // Testa diferentes volumes até encontrar o mais próximo do valor desejado
-  for (let liters = 0.5; liters <= tankCapacity; liters += 0.05) {
+  for (let liters = 0.5; liters <= availableCapacity; liters += 0.05) {
     const mixResult = calculateFuelMix(
       targetPercentage,
       liters,
       tankCapacity,
-      prices.gasolineType
+      prices.gasolineType,
+      currentFuel
     );
 
     if (!mixResult) continue;
@@ -94,13 +134,9 @@ export function calculateFromMoney(
       closestDifference = difference;
       bestResult = {
         ...mixResult,
-        ethanolCost: Number(
-          (mixResult.ethanolLiters * prices.ethanolPrice).toFixed(2)
-        ),
-        gasolineCost: Number(
-          (mixResult.gasolineLiters * prices.gasolinePrice).toFixed(2)
-        ),
-        totalCost: Number(cost.toFixed(2)),
+        ethanolCost: roundTo(mixResult.ethanolLiters * prices.ethanolPrice),
+        gasolineCost: roundTo(mixResult.gasolineLiters * prices.gasolinePrice),
+        totalCost: roundTo(cost),
       };
     }
 
@@ -120,17 +156,11 @@ export function addCostsToResult(
 ): CalculationResult {
   return {
     ...result,
-    ethanolCost: Number(
-      (result.ethanolLiters * prices.ethanolPrice).toFixed(2)
-    ),
-    gasolineCost: Number(
-      (result.gasolineLiters * prices.gasolinePrice).toFixed(2)
-    ),
-    totalCost: Number(
-      (
-        result.ethanolLiters * prices.ethanolPrice +
+    ethanolCost: roundTo(result.ethanolLiters * prices.ethanolPrice),
+    gasolineCost: roundTo(result.gasolineLiters * prices.gasolinePrice),
+    totalCost: roundTo(
+      result.ethanolLiters * prices.ethanolPrice +
         result.gasolineLiters * prices.gasolinePrice
-      ).toFixed(2)
     ),
   };
 }
@@ -156,6 +186,26 @@ export function getRecommendedGasolineType(
   targetPercentage: number
 ): GasolineType {
   return targetPercentage <= 40 ? 'premium' : 'common';
+}
+
+/**
+ * Estima a AFR estequiometrica de referencia para a mistura.
+ */
+export function estimateStoichAfr(ethanolPercentage: number): number {
+  const ethanolRatio = ethanolPercentage / 100;
+  return roundTo(14.7 * (1 - ethanolRatio) + 9 * ethanolRatio, 2);
+}
+
+/**
+ * Estima a demanda volumetrica extra de combustivel em relacao a uma base E30.
+ */
+export function estimateFuelDemandDelta(
+  ethanolPercentage: number,
+  baselinePercentage = 30
+): number {
+  const baselineAfr = estimateStoichAfr(baselinePercentage);
+  const targetAfr = estimateStoichAfr(ethanolPercentage);
+  return roundTo((baselineAfr / targetAfr - 1) * 100, 1);
 }
 
 /**

@@ -1,4 +1,9 @@
-import { Vehicle } from './types';
+import {
+  BuildProfileId,
+  GarageProfile,
+  MixHistoryEntry,
+  Vehicle,
+} from './types';
 import { DEFAULT_VEHICLES, STORAGE_KEYS } from './constants';
 
 /**
@@ -78,6 +83,22 @@ export function loadLastVehicle(): string | null {
 }
 
 /**
+ * Salva último perfil de projeto
+ */
+export function saveLastBuildProfile(profileId: BuildProfileId): void {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(STORAGE_KEYS.LAST_BUILD_PROFILE, profileId);
+}
+
+/**
+ * Carrega último perfil de projeto
+ */
+export function loadLastBuildProfile(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem(STORAGE_KEYS.LAST_BUILD_PROFILE);
+}
+
+/**
  * Salva último tipo de gasolina
  */
 export function saveLastGasolineType(type: string): void {
@@ -113,7 +134,78 @@ export function loadFuelPrices(): { ethanolPrice: number; gasolinePrice: number 
   try {
     const stored = localStorage.getItem(STORAGE_KEYS.FUEL_PRICES);
     return stored ? JSON.parse(stored) : null;
-  } catch (error) {
+  } catch {
     return null;
   }
+}
+
+/**
+ * Carrega historico de misturas calculadas
+ */
+export function loadMixHistory(): MixHistoryEntry[] {
+  if (typeof window === 'undefined') return [];
+
+  try {
+    const stored = localStorage.getItem(STORAGE_KEYS.MIX_HISTORY);
+    return stored ? JSON.parse(stored) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Salva uma mistura no historico local
+ */
+export function saveMixHistoryEntry(entry: MixHistoryEntry): MixHistoryEntry[] {
+  if (typeof window === 'undefined') return [];
+
+  const history = loadMixHistory();
+  const nextHistory = [entry, ...history].slice(0, 8);
+  localStorage.setItem(STORAGE_KEYS.MIX_HISTORY, JSON.stringify(nextHistory));
+  return nextHistory;
+}
+
+/**
+ * Limpa historico de misturas
+ */
+export function clearMixHistory(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(STORAGE_KEYS.MIX_HISTORY);
+}
+
+/**
+ * Carrega ficha da garagem do projeto
+ */
+export function loadGarageProfile(): GarageProfile | null {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    const stored = localStorage.getItem(STORAGE_KEYS.GARAGE_PROFILE);
+    return stored ? JSON.parse(stored) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Salva ficha da garagem do projeto
+ */
+export function saveGarageProfile(profile: GarageProfile): boolean {
+  if (typeof window === 'undefined') return false;
+
+  try {
+    localStorage.setItem(STORAGE_KEYS.GARAGE_PROFILE, JSON.stringify(profile));
+    return true;
+  } catch (error) {
+    console.error('Erro ao salvar garagem do projeto:', error);
+    return false;
+  }
+}
+
+/**
+ * Limpa ficha da garagem do projeto
+ */
+export function clearGarageProfile(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(STORAGE_KEYS.GARAGE_PROFILE);
 }
